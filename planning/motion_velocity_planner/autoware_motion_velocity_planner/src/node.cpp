@@ -190,7 +190,7 @@ bool MotionVelocityPlannerNode::update_planner_data(
   processing_times["update_planner_data.occ_grid"] = sw.toc(true);
 
   // here we use bitwise operator to not short-circuit the logging messages
-  is_ready &= check_with_log(map_ptr_, "Waiting for the map");
+  is_ready &= check_with_log(planner_data_.route_handler, "Waiting for the map");
   processing_times["update_planner_data.map"] = sw.toc(true);
   is_ready &= check_with_log(
     planner_data_.velocity_smoother_, "Waiting for the initialization of the velocity smoother");
@@ -242,10 +242,14 @@ void MotionVelocityPlannerNode::set_velocity_smoother_params()
 void MotionVelocityPlannerNode::on_lanelet_map(
   const autoware_map_msgs::msg::LaneletMapBin::ConstSharedPtr msg)
 {
-  std::lock_guard<std::mutex> lock(mutex_);
-
-  map_ptr_ = msg;
-  has_received_map_ = true;
+  autoware_utils::StopWatch<std::chrono::seconds> stop_watch;
+  // not under the mutex: the planner goes on with the map it has until the new one is ready
+  const auto route_handler = std::make_shared<route_handler::RouteHandler>(*msg);
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    planner_data_.route_handler = route_handler;
+  }
+  RCLCPP_INFO(get_logger(), "The lanelet map is ready (built in %.1f s)", stop_watch.toc());
 }
 
 void MotionVelocityPlannerNode::process_traffic_signals(
@@ -300,12 +304,6 @@ void MotionVelocityPlannerNode::on_trajectory(
   if (input_trajectory_msg->points.empty()) {
     RCLCPP_WARN(get_logger(), "Input trajectory message is empty");
     return;
-  }
-
-  if (has_received_map_) {
-    planner_data_.route_handler = std::make_shared<route_handler::RouteHandler>(*map_ptr_);
-    has_received_map_ = false;
-    processing_times["make_RouteHandler"] = stop_watch.toc(true);
   }
 
   autoware::motion_velocity_planner::TrajectoryPoints input_trajectory_points{

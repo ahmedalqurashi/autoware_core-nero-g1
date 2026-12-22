@@ -88,6 +88,9 @@ private:
     const autoware_planning_msgs::msg::Trajectory::ConstSharedPtr input_trajectory_msg);
   std::optional<pcl::PointCloud<pcl::PointXYZ>> process_no_ground_pointcloud(
     const sensor_msgs::msg::PointCloud2::ConstSharedPtr msg);
+  /// @brief build the route handler from the map when it arrives (many seconds for a large map)
+  /// @details runs in the callback group of the map subscription, so neither the first trajectory
+  /// nor a trajectory that comes while a new map is loading waits for it
   void on_lanelet_map(const autoware_map_msgs::msg::LaneletMapBin::ConstSharedPtr msg);
   void process_traffic_signals(
     const autoware_perception_msgs::msg::TrafficLightGroupArray::ConstSharedPtr msg);
@@ -112,8 +115,6 @@ private:
   // members
   PlannerData planner_data_;
   MotionVelocityPlannerManager planner_manager_;
-  LaneletMapBin::ConstSharedPtr map_ptr_{nullptr};
-  bool has_received_map_ = false;
 
   rclcpp::Service<LoadPlugin>::SharedPtr srv_load_plugin_;
   rclcpp::Service<UnloadPlugin>::SharedPtr srv_unload_plugin_;

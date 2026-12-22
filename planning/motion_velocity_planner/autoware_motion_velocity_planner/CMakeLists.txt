@@ -31,6 +31,18 @@ else()
     target_link_libraries(${PROJECT_NAME}_lib "${cpp_typesupport_target}")
 endif()
 
+if(BUILD_TESTING)
+  ament_add_ros_isolated_gtest(test_map_loading
+    test/test_map_loading.cpp
+    TIMEOUT 120
+  )
+  target_link_libraries(test_map_loading
+    gtest_main
+    ${PROJECT_NAME}_lib
+  )
+  target_include_directories(test_map_loading PRIVATE src)
+endif()
+
 ament_auto_package(INSTALL_TO_SHARE
   launch
   config

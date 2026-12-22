@@ -82,15 +82,19 @@ private:
   autoware_utils::InterProcessPollingSubscriber<nav_msgs::msg::OccupancyGrid> sub_occupancy_grid_{
     this, "~/input/occupancy_grid"};
 
-  autoware_utils::InterProcessPollingSubscriber<
-    LaneletMapBin, autoware_utils::polling_policy::Newest>
-    sub_lanelet_map_{this, "~/input/vector_map", rclcpp::QoS{1}.transient_local()};
+  // The route handler is built from the map in this subscription's own callback group, when the map
+  // arrives: it takes many seconds for a large map, so neither the first path nor a path that comes
+  // while a new map is loading may wait for it.
+  rclcpp::CallbackGroup::SharedPtr map_callback_group_;
+  rclcpp::Subscription<LaneletMapBin>::SharedPtr sub_lanelet_map_;
 
   autoware_utils::InterProcessPollingSubscriber<VelocityLimit> sub_external_velocity_limit_{
     this, "~/input/external_velocity_limit_mps", rclcpp::QoS{1}.transient_local()};
 
   void onTrigger(
     const autoware_internal_planning_msgs::msg::PathWithLaneId::ConstSharedPtr input_path_msg);
+
+  void onLaneletMap(const LaneletMapBin::ConstSharedPtr msg);
 
   void onParam();
 

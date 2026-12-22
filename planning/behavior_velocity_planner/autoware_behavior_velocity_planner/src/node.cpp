@@ -20,6 +20,7 @@
 #include <autoware/velocity_smoother/smoother/analytical_jerk_constrained_smoother/analytical_jerk_constrained_smoother.hpp>
 #include <autoware_lanelet2_extension/utility/message_conversion.hpp>
 #include <autoware_utils/ros/wait_for_param.hpp>
+#include <autoware_utils/system/stop_watch.hpp>
 #include <autoware_utils/transform/transforms.hpp>
 
 #include <diagnostic_msgs/msg/diagnostic_status.hpp>
@@ -69,6 +70,13 @@ BehaviorVelocityPlannerNode::BehaviorVelocityPlannerNode(const rclcpp::NodeOptio
   trigger_sub_path_with_lane_id_ =
     this->create_subscription<autoware_internal_planning_msgs::msg::PathWithLaneId>(
       "~/input/path_with_lane_id", 1, std::bind(&BehaviorVelocityPlannerNode::onTrigger, this, _1));
+
+  map_callback_group_ = create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+  rclcpp::SubscriptionOptions map_subscription_options;
+  map_subscription_options.callback_group = map_callback_group_;
+  sub_lanelet_map_ = this->create_subscription<LaneletMapBin>(
+    "~/input/vector_map", rclcpp::QoS{1}.transient_local(),
+    std::bind(&BehaviorVelocityPlannerNode::onLaneletMap, this, _1), map_subscription_options);
 
   srv_load_plugin_ = create_service<autoware_internal_debug_msgs::srv::String>(
     "~/service/load_plugin", std::bind(&BehaviorVelocityPlannerNode::onLoadPlugin, this, _1, _2));
@@ -265,11 +273,6 @@ bool BehaviorVelocityPlannerNode::processData(rclcpp::Clock clock)
     is_ready = false;
   }
 
-  const auto map_data = sub_lanelet_map_.take_data();
-  if (map_data) {
-    planner_data_.route_handler_ = std::make_shared<route_handler::RouteHandler>(*map_data);
-  }
-
   // planner_data_.external_velocity_limit is std::optional type variable.
   const auto external_velocity_limit = sub_external_velocity_limit_.take_data();
   if (external_velocity_limit) {
@@ -280,6 +283,18 @@ bool BehaviorVelocityPlannerNode::processData(rclcpp::Clock clock)
   if (traffic_signals) processTrafficSignals(traffic_signals);
 
   return is_ready;
+}
+
+void BehaviorVelocityPlannerNode::onLaneletMap(const LaneletMapBin::ConstSharedPtr msg)
+{
+  autoware_utils::StopWatch<std::chrono::seconds> stop_watch;
+  // not under the mutex: the planner goes on with the map it has until the new one is ready
+  const auto route_handler = std::make_shared<route_handler::RouteHandler>(*msg);
+  {
+    std::lock_guard<std::mutex> lk(mutex_);
+    planner_data_.route_handler_ = route_handler;
+  }
+  RCLCPP_INFO(get_logger(), "The lanelet map is ready (built in %.1f s)", stop_watch.toc());
 }
 
 // NOTE: argument planner_data must not be referenced for multithreading

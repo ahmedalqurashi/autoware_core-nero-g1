@@ -25,6 +25,15 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_lib
   )
   target_include_directories(test_${PROJECT_NAME} PRIVATE src)
+
+  ament_add_ros_isolated_gtest(test_map_loading
+    test/test_map_loading.cpp
+    TIMEOUT 120
+  )
+  target_link_libraries(test_map_loading
+    gtest_main
+    ${PROJECT_NAME}_lib
+  )
 endif()
 
 ament_auto_package(INSTALL_TO_SHARE
